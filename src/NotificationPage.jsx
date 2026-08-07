@@ -5,10 +5,19 @@ import { useAppState } from './AppState';
 
 const iconByType = { surat: FileText, umkm: Store };
 
+const destByType = { surat: '/layanan/track', umkm: '/toko-saya' };
+
 export default function NotificationPage() {
   const go = useNavigate();
-  const { notifications, markAllRead } = useAppState();
-  const unread = notifications.filter(n => !n.read).length;
+  const { notifications, markAllRead, markRead } = useAppState();
+  const wargaNotifications = notifications.filter(n => n.for !== 'admin');
+  const unread = wargaNotifications.filter(n => !n.read).length;
+
+  function handleClick(item) {
+    markRead(item.id);
+    const dest = destByType[item.type];
+    if (dest) go(dest);
+  }
 
   return (
     <main className="screen notification-screen">
@@ -22,17 +31,24 @@ export default function NotificationPage() {
 
       <p className="page-subtitle">Informasi terbaru untuk Anda</p>
 
-      {notifications.length === 0
+      {wargaNotifications.length === 0
         ? <div className="notif-empty">
             <BellOff size={38} />
             <p>Belum ada notifikasi</p>
             <small>Notifikasi akan muncul saat status surat atau produk UMKM Anda berubah.</small>
           </div>
         : <div className="notification-list">
-            {notifications.map((item, index) => {
+            {wargaNotifications.map((item, index) => {
               const Icon = iconByType[item.type] || Bell;
               return (
-                <article key={item.id || index} className={'notification-item ' + (!item.read ? 'unread' : '')}>
+                <article
+                  key={item.id || index}
+                  className={'notification-item ' + (!item.read ? 'unread' : '') + (destByType[item.type] ? ' clickable' : '')}
+                  onClick={() => handleClick(item)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={e => e.key === 'Enter' && handleClick(item)}
+                >
                   <span><Icon size={21} /></span>
                   <div>
                     <small>{item.title}</small>

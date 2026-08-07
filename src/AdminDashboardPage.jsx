@@ -1,31 +1,54 @@
 import React,{useEffect,useState}from'react';
-import{Bell,FileText,Home,Newspaper,Package,UserRound,ChevronRight}from'lucide-react';
+import{Bell,FileText,Home,Newspaper,Package,UserRound,ChevronRight,Store,Users}from'lucide-react';
 import{NavLink,useLocation,useNavigate}from'react-router-dom';
 import{useAppState}from'./AppState';
 import AdminNewsManager from'./AdminNewsManager';
+import AdminUserManager from'./AdminUserManager';
 
-const nav=[['/admin',Home,'Dashboard'],['/admin/surat',FileText,'Surat'],['/admin/berita',Newspaper,'Berita'],['/admin/umkm',Package,'UMKM'],['/admin/akun',UserRound,'Akun']];
+const nav=[['/admin',Home,'Dashboard'],['/admin/surat',FileText,'Surat'],['/admin/berita',Newspaper,'Berita'],['/admin/umkm',Package,'UMKM'],['/admin/pengguna',Users,'Pengguna'],['/admin/akun',UserRound,'Akun']];
 const stats=[['Pengajuan Surat','24'],['Produk UMKM','18'],['Berita Desa','12'],['Pengguna Warga','1.248']];
 
 export default function AdminDashboardPage(){
   const go=useNavigate(),location=useLocation();
-  const{applications,updateApplicationStatus,updateApplicationNote}=useAppState();
+  const{applications,updateApplicationStatus,updateApplicationNote,notifications,markRead}=useAppState();
   const[selected,setSelected]=useState(null);
+  const[showNotif,setShowNotif]=useState(false);
+
+  const adminNotifs=notifications.filter(n=>n.for==='admin');
+  const hasUnreadAdmin=adminNotifs.some(n=>!n.read);
 
   useEffect(()=>{if(localStorage.getItem('desa-admin-session')!=='true')go('/admin/login',{replace:true})},[go]);
   if(localStorage.getItem('desa-admin-session')!=='true')return null;
 
   const page=location.pathname.split('/')[2]||'dashboard';
-  const titles={dashboard:'Dashboard Admin',surat:'Kelola Surat',berita:'Kelola Berita',umkm:'Kelola UMKM',akun:'Akun Admin'};
+  const titles={dashboard:'Dashboard Admin',surat:'Kelola Surat',berita:'Kelola Berita',umkm:'Kelola UMKM',pengguna:'Kelola Pengguna',akun:'Akun Admin'};
 
-  return <main className="admin-mobile"><header className="admin-mobile-header"><div className="admin-mini-logo">M</div><div><small>DESA MLORAH</small><h1>{titles[page]}</h1></div><button><Bell size={19}/><i/></button></header>
-    <section className="admin-mobile-content">{page==='surat'?<ManageLetters applications={applications} selected={selected} setSelected={setSelected} updateStatus={updateApplicationStatus} updateNote={updateApplicationNote}/>:page==='dashboard'?<Dashboard/>:page==='berita'?<AdminNewsManager/>:page==='umkm'?<AdminProductManager/>:page==='akun'?<AdminAccount logout={()=>{localStorage.removeItem('desa-admin-session');go('/admin/login',{replace:true})}}/>:<Placeholder type={page}/>}</section>
+  return <main className="admin-mobile"><header className="admin-mobile-header"><div className="admin-mini-logo">M</div><div><small>DESA MLORAH</small><h1>{titles[page]}</h1></div><button style={{position:'relative'}} onClick={()=>setShowNotif(v=>!v)}><Bell size={19}/>{hasUnreadAdmin ? <i/> : null}</button></header>
+    {showNotif&&<AdminNotifPanel notifs={adminNotifs} markRead={markRead} go={go} close={()=>setShowNotif(false)}/>}
+    <section className="admin-mobile-content">{page==='surat'?<ManageLetters applications={applications} selected={selected} setSelected={setSelected} updateStatus={updateApplicationStatus} updateNote={updateApplicationNote}/>:page==='dashboard'?<Dashboard adminNotifs={adminNotifs} markRead={markRead} go={go}/>:page==='berita'?<AdminNewsManager/>:page==='umkm'?<AdminProductManager/>:page==='pengguna'?<AdminUserManager/>:page==='akun'?<AdminAccount logout={()=>{localStorage.removeItem('desa-admin-session');go('/admin/login',{replace:true})}}/>:<Placeholder type={page}/>}</section>
     <nav className="admin-bottom-nav">{nav.map(([to,Icon,label])=><NavLink to={to} end={to==='/admin'} key={to}><span><Icon size={20}/></span><small>{label}</small></NavLink>)}</nav>
   </main>
 }
 
-function Dashboard(){
-  return <><section className="admin-mobile-banner"><span>DASHBOARD DESA</span><h2>Halo, Admin Desa</h2><p>Ringkasan layanan Desa Mlorah hari ini.</p></section><section className="admin-mobile-stats">{stats.map(([label,value])=><article key={label}><small>{label}</small><strong>{value}</strong></article>)}</section><section className="admin-mobile-card"><h2>Aktivitas Terbaru</h2>{['Pengajuan surat baru','Produk UMKM ditambahkan','Artikel berita diterbitkan'].map((item,index)=><div className="admin-mobile-activity" key={item}><span>{index+1}</span><div><strong>{item}</strong><small>{index+1} jam yang lalu</small></div></div>)}</section></>
+function AdminNotifPanel({notifs,markRead,go,close}){
+  const adminDestByType={surat:'/admin/surat',umkm:'/admin/umkm'};
+  function handleItem(item){
+    markRead(item.id);
+    const dest=adminDestByType[item.type];
+    if(dest)go(dest);
+    close();
+  }
+  return <div className="admin-notif-panel"><div className="admin-notif-panel-head"><strong>Notifikasi Admin</strong><button onClick={close}>✕</button></div>{notifs.length?notifs.slice(0,10).map(item=><div key={item.id} className={'admin-notif-item'+(item.read?'':' unread')} onClick={()=>handleItem(item)} role="button" tabIndex={0} onKeyDown={e=>e.key==='Enter'&&handleItem(item)}><span>{item.type==='surat'?<FileText size={18} color="#00a959"/>:<Store size={18} color="#00a959"/>}</span><div><small>{item.title} · {item.time}</small><p>{item.text}</p></div>{!item.read&&<i/>}</div>):<p style={{fontSize:11,color:'#829087',margin:'6px 8px'}}>Belum ada notifikasi masuk.</p>}</div>
+}
+
+function Dashboard({adminNotifs=[],markRead,go}){
+  const adminDestByType={surat:'/admin/surat',umkm:'/admin/umkm'};
+  function handleItem(item){
+    markRead(item.id);
+    const dest=adminDestByType[item.type];
+    if(dest)go(dest);
+  }
+  return <><section className="admin-mobile-banner"><span>DASHBOARD DESA</span><h2>Halo, Admin Desa</h2><p>Ringkasan layanan Desa Mlorah hari ini.</p></section><section className="admin-mobile-stats">{stats.map(([label,value])=><article key={label}><small>{label}</small><strong>{value}</strong></article>)}</section><section className="admin-mobile-card"><h2>Notifikasi Masuk (Warga)</h2>{adminNotifs.length?adminNotifs.slice(0,5).map(item=><div className={'admin-notif-item'+(item.read?'':' unread')} key={item.id} onClick={()=>handleItem(item)} role="button" tabIndex={0} onKeyDown={e=>e.key==='Enter'&&handleItem(item)}><span>{item.type==='surat'?<FileText size={18} color="#00a959"/>:<Store size={18} color="#00a959"/>}</span><div><small>{item.title} · {item.time}</small><p>{item.text}</p></div>{!item.read&&<i/>}</div>):<p style={{fontSize:11,color:'#829087',margin:'6px 0 0'}}>Belum ada pengajuan baru dari warga.</p>}</section></>
 }
 
 function ManageLetters({applications,selected,setSelected,updateStatus,updateNote}){
@@ -33,27 +56,53 @@ function ManageLetters({applications,selected,setSelected,updateStatus,updateNot
 }
 
 function ApplicationDetail({item,close,updateStatus,updateNote}){
+  const [st, setSt] = useState(item.status);
   const [note, setNote] = useState(item.adminNote || '');
   const [att, setAtt] = useState(item.attachment || '');
+  const [saved, setSaved] = useState(false);
 
   useEffect(() => {
+    setSt(item.status);
     setNote(item.adminNote || '');
     setAtt(item.attachment || '');
-  }, [item.id, item.adminNote, item.attachment]);
+    setSaved(false);
+  }, [item.id, item.status, item.adminNote, item.attachment]);
+
+  const handleSave = () => {
+    let changed = false;
+    if (st !== item.status) {
+      updateStatus(item.id, st);
+      changed = true;
+    }
+    if (note !== item.adminNote || att !== item.attachment) {
+      updateNote(item.id, note, att);
+      changed = true;
+    }
+    if (!changed && (note.trim() || st)) {
+      // Force submit if status/note present to confirm
+      updateStatus(item.id, st);
+    }
+    setSaved(true);
+    setTimeout(() => setSaved(false), 2000);
+  };
 
   return <section className="letter-detail">
     <div className="letter-detail-title"><div><small>DETAIL PENGAJUAN</small><h2>{item.id}</h2></div><button className="admin-back" onClick={close}>Tutup</button></div>
-    <div className="letter-grid"><Info label="Jenis Surat" value={item.service}/><Info label="Pemohon" value={item.applicant}/><Info label="Tanggal" value={item.date}/><label><span>Status</span><select value={item.status} onChange={e=>updateStatus(item.id,e.target.value)}>{['Menunggu','Diproses','Disetujui','Ditolak'].map(status=><option key={status}>{status}</option>)}</select></label></div>
+    <div className="letter-grid"><Info label="Jenis Surat" value={item.service}/><Info label="Pemohon" value={item.applicant}/><Info label="Tanggal" value={item.date}/><label><span>Status</span><select value={st} onChange={e=>setSt(e.target.value)}>{['Menunggu','Diproses','Disetujui','Ditolak'].map(s=><option key={s}>{s}</option>)}</select></label></div>
     
     <div className="admin-note-field-wrap">
       <label className="form-field">
         <span>Catatan untuk warga</span>
-        <textarea value={note} onChange={e=>{ setNote(e.target.value); updateNote(item.id, e.target.value, att); }} placeholder="Contoh: Surat selesai dibuat, silakan datang ke kantor desa..."/>
+        <textarea value={note} onChange={e=>setNote(e.target.value)} placeholder="Contoh: Surat selesai dibuat, silakan datang ke kantor desa..."/>
       </label>
       <label className="form-field">
         <span>Tautan / Lampiran Dokumen (Opsional)</span>
-        <input type="url" value={att} onChange={e=>{ setAtt(e.target.value); updateNote(item.id, note, e.target.value); }} placeholder="https://..."/>
+        <input type="url" value={att} onChange={e=>setAtt(e.target.value)} placeholder="https://..."/>
       </label>
+
+      <button className={'btn-save-admin '+(saved?'saved':'')} onClick={handleSave}>
+        {saved ? '✓ Perubahan Disimpan' : 'Simpan Perubahan & Kirim Notifikasi'}
+      </button>
     </div>
 
     <h3>Data Isian Form</h3>
@@ -105,7 +154,7 @@ function AdminProductManager(){
             
             <div className="admin-product-actions">
               <button className="btn-approve" onClick={()=>updateProductStatus(p.id,'Disetujui')}>✓ Setujui</button>
-              <button className="btn-reject" onClick={()=>setSelected(selected?.id===p.id?null:p)}>✕ Tolak / Catatan</button>
+              <button className="btn-reject" onClick={()=>setSelected(selected?.id===p.id?null:{...p,adminNote:p.adminNote||''})}>✕ Tolak / Catatan</button>
             </div>
           </div>
 
@@ -116,7 +165,6 @@ function AdminProductManager(){
                 <textarea value={selected.adminNote||''} onChange={e=>{
                   const val=e.target.value;
                   setSelected({...selected,adminNote:val});
-                  updateProductStatus(p.id,p.status||'Menunggu',val);
                 }} placeholder="Contoh: Foto produk kurang jelas, mohon ganti dengan foto produk asli..."/>
               </label>
               <div className="note-action-btns">
