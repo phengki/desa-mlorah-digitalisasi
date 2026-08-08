@@ -9,8 +9,8 @@ const destByType = { surat: '/layanan/track', umkm: '/toko-saya' };
 
 export default function NotificationPage() {
   const go = useNavigate();
-  const { notifications, markAllRead, markRead } = useAppState();
-  const wargaNotifications = notifications.filter(n => n.for !== 'admin');
+  const { myNotifications, markAllRead, markRead } = useAppState();
+  const wargaNotifications = myNotifications || [];
   const unread = wargaNotifications.filter(n => !n.read).length;
 
   function handleClick(item) {

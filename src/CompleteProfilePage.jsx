@@ -10,7 +10,7 @@ export default function CompleteProfilePage() {
   const [form, setForm] = useState({
     name: currentUser?.name || '',
     birthDate: currentUser?.birthDate || '',
-    dusun: currentUser?.dusun || 'Dusun Mlorah',
+    dusun: currentUser?.dusun || 'Mlorah',
     rt: currentUser?.rt || '001',
     rw: currentUser?.rw || '001',
   });
@@ -76,9 +76,11 @@ export default function CompleteProfilePage() {
               value={form.dusun}
               onChange={(e) => setForm({ ...form, dusun: e.target.value })}
             >
-              <option value="Dusun Mlorah">Dusun Mlorah</option>
-              <option value="Dusun Krajan">Dusun Krajan</option>
-              <option value="Dusun Nglorog">Dusun Nglorog</option>
+              <option value="Mlorah">Mlorah</option>
+              <option value="Ngrandu">Ngrandu</option>
+              <option value="Sugihan">Sugihan</option>
+              <option value="Tugu">Tugu</option>
+              <option value="Sugihwaras">Sugihwaras</option>
             </select>
           </label>
 

@@ -22,6 +22,10 @@ export default function GoogleLoginModal({ isOpen, onClose, onSuccess }) {
     onClose();
     if (!user.isProfileComplete) {
       go('/lengkapi-profil');
+    } else if (user.role === 'admin' || user.role === 'superadmin') {
+      localStorage.setItem('desa-admin-session', 'true');
+      localStorage.setItem('desa-admin-role', user.role);
+      go('/admin');
     } else if (onSuccess) {
       onSuccess();
     }
@@ -34,6 +38,10 @@ export default function GoogleLoginModal({ isOpen, onClose, onSuccess }) {
     onClose();
     if (!user.isProfileComplete) {
       go('/lengkapi-profil');
+    } else if (user.role === 'admin' || user.role === 'superadmin') {
+      localStorage.setItem('desa-admin-session', 'true');
+      localStorage.setItem('desa-admin-role', user.role);
+      go('/admin');
     } else if (onSuccess) {
       onSuccess();
     }

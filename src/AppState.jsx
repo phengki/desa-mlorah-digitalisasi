@@ -5,13 +5,13 @@ const AppState=createContext();
 
 const initialProductIds=new Set(initialProducts.map(product=>product.id));
 
-const initialProfile={name:'cronos moon',nik:'3515 0802 0100 0001',kk:'3515 0802 0100 0009',email:'mooncronos58@gmail.com',address:'Dusun Mlorah, Desa Mlorah',dusun:'Dusun Mlorah',whatsapp:'0812 3456 7890',photo:''};
+const initialProfile={name:'cronos moon',nik:'3515 0802 0100 0001',kk:'3515 0802 0100 0009',email:'mooncronos58@gmail.com',address:'Mlorah, Desa Mlorah',dusun:'Mlorah',whatsapp:'0812 3456 7890',photo:''};
 
 const seedUsers = [
-  { id: 'usr-admin-super', email: 'admin@mlorah.desa', name: 'Superadmin Desa Mlorah', photo: '', role: 'superadmin', isProfileComplete: true, dusun: 'Dusun Mlorah', rt: '001', rw: '001', joinedAt: '01 Agustus 2026' },
-  { id: 'usr-1', email: 'mooncronos58@gmail.com', name: 'cronos moon', photo: '', role: 'warga', isProfileComplete: true, dusun: 'Dusun Mlorah', rt: '002', rw: '001', joinedAt: '02 Agustus 2026' },
-  { id: 'usr-2', email: 'budi.santoso99@gmail.com', name: 'Budi Santoso', photo: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&q=80', role: 'warga', isProfileComplete: true, dusun: 'Dusun Krajan', rt: '004', rw: '002', joinedAt: '05 Agustus 2026' },
-  { id: 'usr-3', email: 'siti.rahma@gmail.com', name: 'Siti Rahmawati', photo: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=120&q=80', role: 'warga', isProfileComplete: true, dusun: 'Dusun Nglorog', rt: '001', rw: '003', joinedAt: '06 Agustus 2026' },
+  { id: 'usr-admin-super', email: 'admin@mlorah.desa', name: 'Superadmin Desa Mlorah', photo: '', role: 'superadmin', isProfileComplete: true, dusun: 'Mlorah', rt: '001', rw: '001', address: 'Mlorah, Desa Mlorah', whatsapp: '0812 3456 7890', joinedAt: '01 Agustus 2026' },
+  { id: 'usr-1', email: 'mooncronos58@gmail.com', name: 'cronos moon', photo: '', role: 'warga', isProfileComplete: true, dusun: 'Mlorah', rt: '002', rw: '001', address: 'Mlorah, Desa Mlorah', whatsapp: '0812 3456 7890', joinedAt: '02 Agustus 2026' },
+  { id: 'usr-2', email: 'budi.santoso99@gmail.com', name: 'Budi Santoso', photo: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&q=80', role: 'warga', isProfileComplete: true, dusun: 'Ngrandu', rt: '004', rw: '002', address: 'Ngrandu, Desa Mlorah', whatsapp: '0813 9876 5432', joinedAt: '05 Agustus 2026' },
+  { id: 'usr-3', email: 'siti.rahma@gmail.com', name: 'Siti Rahmawati', photo: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=120&q=80', role: 'warga', isProfileComplete: true, dusun: 'Sugihan', rt: '001', rw: '003', address: 'Sugihan, Desa Mlorah', whatsapp: '0815 1122 3344', joinedAt: '06 Agustus 2026' },
 ];
 
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))||fallback}catch{return fallback}};
@@ -58,7 +58,7 @@ export function AppStateProvider({children}){
   // Sync compatibility between profile and currentUser
   useEffect(()=>{
     if(currentUser){
-      setProfile(prev=>({...prev,name:currentUser.name||prev.name,email:currentUser.email||prev.email,dusun:currentUser.dusun||prev.dusun,photo:currentUser.photo||prev.photo}));
+      setProfile(prev=>({...prev,...currentUser}));
     }
   },[currentUser]);
 
@@ -66,6 +66,7 @@ export function AppStateProvider({children}){
   const myOwned = useMemo(()=>owned.filter(p=>p.userId===currentUserId),[owned,currentUserId]);
   const myApplications = useMemo(()=>applications.filter(a=>a.userId===currentUserId),[applications,currentUserId]);
   const myFavorites = useMemo(()=>favoritesMap[currentUserId]||[],[favoritesMap,currentUserId]);
+  const myNotifications = useMemo(()=>notifications.filter(n=>n.for==='warga'&&(n.userId===currentUserId||(!n.userId&&currentUserId==='usr-1'))),[notifications,currentUserId]);
 
   // Derived global product lists for marketplace
   const allProducts=[...owned,...initialProducts.filter(product=>!owned.some(item=>item.id===product.id))];
@@ -103,7 +104,7 @@ export function AppStateProvider({children}){
       photo: photo || '',
       role: 'warga',
       isProfileComplete: false,
-      dusun: 'Dusun Mlorah',
+      dusun: 'Mlorah',
       rt: '001',
       rw: '001',
       joinedAt: new Date().toLocaleDateString('id-ID',{day:'2-digit',month:'long',year:'numeric'})
@@ -132,6 +133,13 @@ export function AppStateProvider({children}){
     setUsers(prev=>prev.map(u=>u.id===userId?{...u,role:newRole}:u));
     if(currentUser?.id===userId){
       setCurrentUser(prev=>({...prev,role:newRole}));
+      if(newRole==='admin'||newRole==='superadmin'){
+        localStorage.setItem('desa-admin-session','true');
+        localStorage.setItem('desa-admin-role',newRole);
+      }else{
+        localStorage.removeItem('desa-admin-session');
+        localStorage.removeItem('desa-admin-role');
+      }
     }
   };
 
@@ -143,7 +151,7 @@ export function AppStateProvider({children}){
       photo: '',
       role: adminData.role || 'admin',
       isProfileComplete: true,
-      dusun: 'Desa Mlorah',
+      dusun: 'Mlorah',
       rt: '001',
       rw: '001',
       joinedAt: new Date().toLocaleDateString('id-ID',{day:'2-digit',month:'long',year:'numeric'})
@@ -153,7 +161,7 @@ export function AppStateProvider({children}){
   };
 
   const addProduct=product=>{
-    const newProd={userId:currentUserId,status:'Menunggu',adminNote:'',...normalizeOwner(product)};
+    const newProd={userId:currentUserId,status:'Menunggu',adminNote:'',date:new Date().toLocaleDateString('id-ID',{day:'2-digit',month:'long',year:'numeric'}),...normalizeOwner(product)};
     setOwned(items=>{const next=[newProd,...items];syncMarketplace(next);return next});
     addNotification(mkNotif('umkm','Pengajuan Produk UMKM',`Produk "${newProd.name}" oleh ${newProd.seller} menunggu verifikasi.`,newProd.id,'admin'));
   };
@@ -228,9 +236,18 @@ export function AppStateProvider({children}){
     });
   };
 
+  const updateUserProfile=(profileData)=>{
+    if(!currentUser)return;
+    const updated={...currentUser,...profileData};
+    setCurrentUser(updated);
+    setUsers(prev=>prev.map(u=>u.id===updated.id?updated:u));
+    setProfile(prev=>({...prev,...updated}));
+  };
+
   const value=useMemo(()=>({
     profile,
     setProfile,
+    updateUserProfile,
     users,
     currentUser,
     loginSimulatedGoogle,
@@ -259,10 +276,11 @@ export function AppStateProvider({children}){
     updateNews,
     removeNews,
     notifications,
+    myNotifications,
     addNotification,
     markAllRead,
     markRead
-  }),[profile,users,currentUser,products,allProducts,owned,myOwned,news,adminNews,applications,myApplications,myFavorites,notifications]);
+  }),[profile,users,currentUser,products,allProducts,owned,myOwned,news,adminNews,applications,myApplications,myFavorites,notifications,myNotifications]);
 
   return <AppState.Provider value={value}>{children}</AppState.Provider>;
 }

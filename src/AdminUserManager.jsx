@@ -11,20 +11,19 @@ export default function AdminUserManager() {
   const [msg, setMsg] = useState('');
 
   // Current logged in admin role verification
-  const currentAdminRole = currentUser?.role || localStorage.getItem('desa-admin-role') || 'superadmin';
-  const isSuperAdmin = currentAdminRole === 'superadmin';
+  const effectiveRole = currentUser ? currentUser.role : localStorage.getItem('desa-admin-role');
+  const isSuperAdmin = effectiveRole === 'superadmin';
 
   // User Stats Calculation
   const totalUsers = users.length;
   const wargaCount = users.filter(u => u.role === 'warga').length;
   const adminCount = users.filter(u => u.role === 'admin' || u.role === 'superadmin').length;
   
-  // Rekap per Dusun
-  const dusunStats = {
-    'Dusun Mlorah': users.filter(u => u.dusun === 'Dusun Mlorah').length,
-    'Dusun Krajan': users.filter(u => u.dusun === 'Dusun Krajan').length,
-    'Dusun Nglorog': users.filter(u => u.dusun === 'Dusun Nglorog').length,
-  };
+  // Rekap per Dusun (5 dusun resmi Desa Mlorah)
+  const DUSUN_LIST = ['Mlorah', 'Ngrandu', 'Sugihan', 'Tugu', 'Sugihwaras'];
+  const dusunStats = Object.fromEntries(
+    DUSUN_LIST.map(d => [d, users.filter(u => u.dusun === d).length])
+  );
 
   // Monthly user growth simulation/rekap
   const monthlyGrowth = [

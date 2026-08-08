@@ -1,31 +1,65 @@
-import React,{useEffect,useState}from'react';
-import{Bell,FileText,Home,Newspaper,Package,UserRound,ChevronRight,Store,Users}from'lucide-react';
+import React,{useEffect,useState,useMemo}from'react';
+import{Bell,FileText,Home,Newspaper,Package,UserRound,ChevronRight,Store,Users,Calendar,BarChart3,MapPin,UserCheck,Filter}from'lucide-react';
 import{NavLink,useLocation,useNavigate}from'react-router-dom';
 import{useAppState}from'./AppState';
 import AdminNewsManager from'./AdminNewsManager';
 import AdminUserManager from'./AdminUserManager';
 
 const nav=[['/admin',Home,'Dashboard'],['/admin/surat',FileText,'Surat'],['/admin/berita',Newspaper,'Berita'],['/admin/umkm',Package,'UMKM'],['/admin/pengguna',Users,'Pengguna'],['/admin/akun',UserRound,'Akun']];
-const stats=[['Pengajuan Surat','24'],['Produk UMKM','18'],['Berita Desa','12'],['Pengguna Warga','1.248']];
+
+const INDO_MONTHS = ['januari', 'februari', 'maret', 'april', 'mei', 'juni', 'juli', 'agustus', 'september', 'oktober', 'november', 'desember'];
+const MASTER_DUSUN = ['Mlorah', 'Ngrandu', 'Sugihan', 'Tugu', 'Sugihwaras'];
+
+function parseIndoDate(dateStr) {
+  if (!dateStr) return new Date();
+  const str = String(dateStr).trim().toLowerCase();
+  const parts = str.split(/[\s-]+/);
+  if (parts.length >= 3) {
+    const day = parseInt(parts[0], 10) || 1;
+    let monthIdx = INDO_MONTHS.indexOf(parts[1]);
+    if (monthIdx === -1) monthIdx = new Date().getMonth();
+    const year = parseInt(parts[2], 10) || new Date().getFullYear();
+    return new Date(year, monthIdx, day);
+  }
+  const parsed = new Date(dateStr);
+  return isNaN(parsed.getTime()) ? new Date() : parsed;
+}
 
 export default function AdminDashboardPage(){
   const go=useNavigate(),location=useLocation();
-  const{applications,updateApplicationStatus,updateApplicationNote,notifications,markRead}=useAppState();
-  const[selected,setSelected]=useState(null);
+  const{currentUser,logoutUser,applications,updateApplicationStatus,updateApplicationNote,notifications,markRead}=useAppState();
+  const[selectedId,setSelectedId]=useState(null);
   const[showNotif,setShowNotif]=useState(false);
+
+  const effectiveRole = currentUser ? currentUser.role : localStorage.getItem('desa-admin-role');
+  const hasAdminAccess = (effectiveRole === 'admin' || effectiveRole === 'superadmin') && localStorage.getItem('desa-admin-session') === 'true';
+
+  const currentSelected = applications.find(a=>a.id===selectedId) || null;
 
   const adminNotifs=notifications.filter(n=>n.for==='admin');
   const hasUnreadAdmin=adminNotifs.some(n=>!n.read);
 
-  useEffect(()=>{if(localStorage.getItem('desa-admin-session')!=='true')go('/admin/login',{replace:true})},[go]);
-  if(localStorage.getItem('desa-admin-session')!=='true')return null;
+  useEffect(()=>{
+    if(!hasAdminAccess){
+      go('/admin/login',{replace:true});
+    }
+  },[hasAdminAccess,go]);
+
+  if(!hasAdminAccess)return null;
 
   const page=location.pathname.split('/')[2]||'dashboard';
   const titles={dashboard:'Dashboard Admin',surat:'Kelola Surat',berita:'Kelola Berita',umkm:'Kelola UMKM',pengguna:'Kelola Pengguna',akun:'Akun Admin'};
 
+  const handleLogout = () => {
+    localStorage.removeItem('desa-admin-session');
+    localStorage.removeItem('desa-admin-role');
+    logoutUser();
+    go('/admin/login', { replace: true });
+  };
+
   return <main className="admin-mobile"><header className="admin-mobile-header"><div className="admin-mini-logo">M</div><div><small>DESA MLORAH</small><h1>{titles[page]}</h1></div><button style={{position:'relative'}} onClick={()=>setShowNotif(v=>!v)}><Bell size={19}/>{hasUnreadAdmin ? <i/> : null}</button></header>
     {showNotif&&<AdminNotifPanel notifs={adminNotifs} markRead={markRead} go={go} close={()=>setShowNotif(false)}/>}
-    <section className="admin-mobile-content">{page==='surat'?<ManageLetters applications={applications} selected={selected} setSelected={setSelected} updateStatus={updateApplicationStatus} updateNote={updateApplicationNote}/>:page==='dashboard'?<Dashboard adminNotifs={adminNotifs} markRead={markRead} go={go}/>:page==='berita'?<AdminNewsManager/>:page==='umkm'?<AdminProductManager/>:page==='pengguna'?<AdminUserManager/>:page==='akun'?<AdminAccount logout={()=>{localStorage.removeItem('desa-admin-session');go('/admin/login',{replace:true})}}/>:<Placeholder type={page}/>}</section>
+    <section className="admin-mobile-content">{page==='surat'?<ManageLetters applications={applications} selected={currentSelected} setSelected={item=>setSelectedId(item?.id||null)} updateStatus={updateApplicationStatus} updateNote={updateApplicationNote}/>:page==='dashboard'?<Dashboard adminNotifs={adminNotifs} markRead={markRead} go={go}/>:page==='berita'?<AdminNewsManager/>:page==='umkm'?<AdminProductManager/>:page==='pengguna'?<AdminUserManager/>:page==='akun'?<AdminAccount logout={handleLogout}/>:<Placeholder type={page}/>}</section>
     <nav className="admin-bottom-nav">{nav.map(([to,Icon,label])=><NavLink to={to} end={to==='/admin'} key={to}><span><Icon size={20}/></span><small>{label}</small></NavLink>)}</nav>
   </main>
 }
@@ -42,13 +76,276 @@ function AdminNotifPanel({notifs,markRead,go,close}){
 }
 
 function Dashboard({adminNotifs=[],markRead,go}){
+  const { users = [], applications = [], allProducts = [] } = useAppState();
+  const [period, setPeriod] = useState('Bulan ini');
+
   const adminDestByType={surat:'/admin/surat',umkm:'/admin/umkm'};
+
   function handleItem(item){
     markRead(item.id);
     const dest=adminDestByType[item.type];
     if(dest)go(dest);
   }
-  return <><section className="admin-mobile-banner"><span>DASHBOARD DESA</span><h2>Halo, Admin Desa</h2><p>Ringkasan layanan Desa Mlorah hari ini.</p></section><section className="admin-mobile-stats">{stats.map(([label,value])=><article key={label}><small>{label}</small><strong>{value}</strong></article>)}</section><section className="admin-mobile-card"><h2>Notifikasi Masuk (Warga)</h2>{adminNotifs.length?adminNotifs.slice(0,5).map(item=><div className={'admin-notif-item'+(item.read?'':' unread')} key={item.id} onClick={()=>handleItem(item)} role="button" tabIndex={0} onKeyDown={e=>e.key==='Enter'&&handleItem(item)}><span>{item.type==='surat'?<FileText size={18} color="#00a959"/>:<Store size={18} color="#00a959"/>}</span><div><small>{item.title} · {item.time}</small><p>{item.text}</p></div>{!item.read&&<i/>}</div>):<p style={{fontSize:11,color:'#829087',margin:'6px 0 0'}}>Belum ada pengajuan baru dari warga.</p>}</section></>
+
+  // Filter helper for dates
+  const isMatchPeriod = (dateStr) => {
+    if (!dateStr) return true;
+    const now = new Date();
+    const currentMonth = now.getMonth();
+    const currentYear = now.getFullYear();
+    const d = parseIndoDate(dateStr);
+
+    if (period === 'Bulan ini') {
+      return d.getMonth() === currentMonth && d.getFullYear() === currentYear;
+    } else if (period === '3 bulan terakhir') {
+      const diffMonths = (currentYear - d.getFullYear()) * 12 + (currentMonth - d.getMonth());
+      return diffMonths >= 0 && diffMonths < 3;
+    } else if (period === '6 bulan terakhir') {
+      const diffMonths = (currentYear - d.getFullYear()) * 12 + (currentMonth - d.getMonth());
+      return diffMonths >= 0 && diffMonths < 6;
+    } else if (period === 'Tahun ini') {
+      return d.getFullYear() === currentYear;
+    }
+    return true;
+  };
+
+  // Filtered Datasets
+  const filteredUsers = useMemo(() => users.filter(u => isMatchPeriod(u.joinedAt)), [users, period]);
+  const filteredApps = useMemo(() => applications.filter(a => isMatchPeriod(a.date)), [applications, period]);
+  const filteredProducts = useMemo(() => allProducts.filter(p => isMatchPeriod(p.date)), [allProducts, period]);
+
+  // General User Statistics
+  const totalUsers = users.length;
+  const totalWarga = users.filter(u => u.role === 'warga' || !u.role).length;
+  const totalAdmin = users.filter(u => u.role === 'admin' || u.role === 'superadmin').length;
+  const newWargaPeriod = filteredUsers.filter(u => u.role === 'warga' || !u.role).length;
+  const activeUsers = users.filter(u => u.isProfileComplete || u.role === 'warga').length;
+
+  // Letter Statistics
+  const totalSurat = filteredApps.length;
+  const suratMenunggu = filteredApps.filter(a => a.status === 'Menunggu').length;
+  const suratDiproses = filteredApps.filter(a => a.status === 'Diproses').length;
+  const suratDisetujui = filteredApps.filter(a => a.status === 'Disetujui').length;
+  const suratDitolak = filteredApps.filter(a => a.status === 'Ditolak').length;
+
+  // UMKM Statistics
+  const totalUmkm = filteredProducts.length;
+  const umkmMenunggu = filteredProducts.filter(p => p.status === 'Menunggu').length;
+  const umkmDisetujui = filteredProducts.filter(p => !p.status || p.status === 'Disetujui').length;
+  const umkmDitolak = filteredProducts.filter(p => p.status === 'Ditolak').length;
+
+  // Recap per Dusun
+  const dusunStats = useMemo(() => {
+    return MASTER_DUSUN.map(dusunName => {
+      const count = users.filter(u => {
+        const uDusun = (u.dusun || '').toLowerCase();
+        return uDusun.includes(dusunName.toLowerCase());
+      }).length;
+      return { dusun: dusunName, count };
+    });
+  }, [users]);
+
+  const maxDusunCount = Math.max(...dusunStats.map(d => d.count), 1);
+
+  // Monthly Recap
+  const monthlyRecap = useMemo(() => {
+    const monthMap = {};
+    const addVal = (dateStr, type) => {
+      const d = parseIndoDate(dateStr);
+      const mIdx = d.getMonth();
+      const yr = d.getFullYear();
+      const mName = INDO_MONTHS[mIdx].charAt(0).toUpperCase() + INDO_MONTHS[mIdx].slice(1);
+      const key = `${mName} ${yr}`;
+      const sortKey = `${yr}-${String(mIdx + 1).padStart(2, '0')}`;
+
+      if (!monthMap[key]) {
+        monthMap[key] = { name: key, sortKey, warga: 0, surat: 0, umkm: 0 };
+      }
+      monthMap[key][type] += 1;
+    };
+
+    users.forEach(u => addVal(u.joinedAt || '01 Agustus 2026', 'warga'));
+    applications.forEach(a => addVal(a.date || '01 Agustus 2026', 'surat'));
+    allProducts.forEach(p => addVal(p.date || '01 Agustus 2026', 'umkm'));
+
+    const sorted = Object.values(monthMap).sort((a, b) => b.sortKey.localeCompare(a.sortKey));
+    return sorted.length > 0 ? sorted.slice(0, 5) : [
+      { name: 'Agustus 2026', warga: users.length, surat: applications.length, umkm: allProducts.length }
+    ];
+  }, [users, applications, allProducts]);
+
+  return (
+    <>
+      {/* Banner */}
+      <section className="admin-mobile-banner" style={{ marginBottom: 14 }}>
+        <span>MODUL STATISTIK DESA</span>
+        <h2>Halo, Admin Desa</h2>
+        <p>Ringkasan data real-time kependudukan & layanan Desa Mlorah.</p>
+      </section>
+
+      {/* Filter Periode */}
+      <div style={{ marginBottom: 14 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 8, fontSize: 11, fontWeight: 700, color: '#00a959' }}>
+          <Filter size={13} /> Filter Periode Statistik:
+        </div>
+        <div className="chips" style={{ margin: 0 }}>
+          {['Bulan ini', '3 bulan terakhir', '6 bulan terakhir', 'Tahun ini'].map(p => (
+            <button key={p} onClick={() => setPeriod(p)} className={period === p ? 'selected' : ''}>
+              {p}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* General User Stats */}
+      <section className="admin-mobile-stats" style={{ gridTemplateColumns: 'repeat(2, 1fr)', gap: 10, marginBottom: 14 }}>
+        <article>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, color: '#7f8c84' }}>
+            <Users size={15} color="#00a959" />
+            <small style={{ fontSize: 10 }}>Total Pengguna</small>
+          </div>
+          <strong style={{ fontSize: 20 }}>{totalUsers}</strong>
+          <span style={{ fontSize: 9, color: '#7f8c84', display: 'block', marginTop: 2 }}>
+            {totalWarga} Warga · {totalAdmin} Admin
+          </span>
+        </article>
+
+        <article>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, color: '#7f8c84' }}>
+            <UserCheck size={15} color="#00a959" />
+            <small style={{ fontSize: 10 }}>Pengguna Aktif</small>
+          </div>
+          <strong style={{ fontSize: 20 }}>{activeUsers}</strong>
+          <span style={{ fontSize: 9, color: '#00a959', display: 'block', marginTop: 2 }}>
+            +{newWargaPeriod} warga baru ({period.toLowerCase()})
+          </span>
+        </article>
+      </section>
+
+      {/* Pengajuan Surat Stats */}
+      <section className="admin-mobile-card" style={{ marginBottom: 14 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+          <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 6, fontSize: 14 }}>
+            <FileText size={16} color="#00a959" /> Ringkasan Surat ({period})
+          </h2>
+          <span style={{ fontSize: 10, fontWeight: 700, color: '#00a959', background: '#e6f8ed', padding: '3px 8px', borderRadius: 8 }}>
+            Total {totalSurat}
+          </span>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, textAlign: 'center' }}>
+          <div style={{ background: '#fff5e0', padding: '8px 4px', borderRadius: 10 }}>
+            <small style={{ fontSize: 9, color: '#9b7100', display: 'block' }}>Menunggu</small>
+            <strong style={{ fontSize: 15, color: '#9b7100' }}>{suratMenunggu}</strong>
+          </div>
+          <div style={{ background: '#e8f2ff', padding: '8px 4px', borderRadius: 10 }}>
+            <small style={{ fontSize: 9, color: '#3174b8', display: 'block' }}>Diproses</small>
+            <strong style={{ fontSize: 15, color: '#3174b8' }}>{suratDiproses}</strong>
+          </div>
+          <div style={{ background: '#e3f8eb', padding: '8px 4px', borderRadius: 10 }}>
+            <small style={{ fontSize: 9, color: '#009b51', display: 'block' }}>Disetujui</small>
+            <strong style={{ fontSize: 15, color: '#009b51' }}>{suratDisetujui}</strong>
+          </div>
+          <div style={{ background: '#fff0ef', padding: '8px 4px', borderRadius: 10 }}>
+            <small style={{ fontSize: 9, color: '#d45e56', display: 'block' }}>Ditolak</small>
+            <strong style={{ fontSize: 15, color: '#d45e56' }}>{suratDitolak}</strong>
+          </div>
+        </div>
+      </section>
+
+      {/* Produk UMKM Stats */}
+      <section className="admin-mobile-card" style={{ marginBottom: 14 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+          <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 6, fontSize: 14 }}>
+            <Store size={16} color="#00a959" /> Ringkasan UMKM ({period})
+          </h2>
+          <span style={{ fontSize: 10, fontWeight: 700, color: '#00a959', background: '#e6f8ed', padding: '3px 8px', borderRadius: 8 }}>
+            Total {totalUmkm}
+          </span>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, textAlign: 'center' }}>
+          <div style={{ background: '#fff5e0', padding: '8px 4px', borderRadius: 10 }}>
+            <small style={{ fontSize: 9, color: '#9b7100', display: 'block' }}>Menunggu</small>
+            <strong style={{ fontSize: 15, color: '#9b7100' }}>{umkmMenunggu}</strong>
+          </div>
+          <div style={{ background: '#e3f8eb', padding: '8px 4px', borderRadius: 10 }}>
+            <small style={{ fontSize: 9, color: '#009b51', display: 'block' }}>Disetujui</small>
+            <strong style={{ fontSize: 15, color: '#009b51' }}>{umkmDisetujui}</strong>
+          </div>
+          <div style={{ background: '#fff0ef', padding: '8px 4px', borderRadius: 10 }}>
+            <small style={{ fontSize: 9, color: '#d45e56', display: 'block' }}>Ditolak</small>
+            <strong style={{ fontSize: 15, color: '#d45e56' }}>{umkmDitolak}</strong>
+          </div>
+        </div>
+      </section>
+
+      {/* Rekap Warga Per Dusun */}
+      <section className="admin-mobile-card" style={{ marginBottom: 14 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+          <h2 style={{ margin: 0, fontSize: 14 }}>Rekap Warga Per Dusun</h2>
+          <small style={{ color: '#00a959', fontWeight: 'bold', fontSize: 10 }}>Master Dusun Resmi</small>
+        </div>
+        <div style={{ display: 'grid', gap: 9 }}>
+          {dusunStats.map(({ dusun, count }) => {
+            const pct = maxDusunCount > 0 ? Math.round((count / maxDusunCount) * 100) : 0;
+            return (
+              <div key={dusun} style={{ background: '#f8faf8', padding: '9px 11px', borderRadius: 10, border: '1px solid #edf2ee' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, marginBottom: 5 }}>
+                  <span style={{ fontWeight: 600, color: '#2d3a33', display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <MapPin size={12} color="#00a959" /> {dusun}
+                  </span>
+                  <strong style={{ color: '#00a959' }}>{count} Warga</strong>
+                </div>
+                <div style={{ height: 6, background: '#e4eee7', borderRadius: 3, overflow: 'hidden' }}>
+                  <div style={{ height: '100%', width: `${Math.max(pct, count > 0 ? 10 : 0)}%`, background: 'linear-gradient(90deg, #00a959, #00d270)', borderRadius: 3, transition: 'width 0.3s' }} />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Rekap Bulanan */}
+      <section className="admin-mobile-card" style={{ marginBottom: 14 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+          <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 6, fontSize: 14 }}>
+            <Calendar size={16} color="#00a959" /> Rekap Bulanan
+          </h2>
+          <small style={{ color: '#829087', fontSize: 9 }}>Warga · Surat · UMKM</small>
+        </div>
+        <div style={{ display: 'grid', gap: 7 }}>
+          {monthlyRecap.map(m => (
+            <div key={m.name} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 10px', background: '#f8faf8', borderRadius: 9, border: '1px solid #edf2ee' }}>
+              <strong style={{ color: '#2d3a33', fontSize: 11 }}>{m.name}</strong>
+              <div style={{ display: 'flex', gap: 8, fontSize: 10 }}>
+                <span style={{ color: '#00a959', fontWeight: 600 }}>+{m.warga} Warga</span>
+                <span style={{ color: '#3174b8', fontWeight: 600 }}>{m.surat} Surat</span>
+                <span style={{ color: '#9b7100', fontWeight: 600 }}>{m.umkm} UMKM</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Notifications */}
+      <section className="admin-mobile-card">
+        <h2>Notifikasi Masuk (Warga)</h2>
+        {adminNotifs.length ? (
+          adminNotifs.slice(0, 5).map(item => (
+            <div className={'admin-notif-item' + (item.read ? '' : ' unread')} key={item.id} onClick={() => handleItem(item)} role="button" tabIndex={0} onKeyDown={e => e.key === 'Enter' && handleItem(item)}>
+              <span>{item.type === 'surat' ? <FileText size={18} color="#00a959" /> : <Store size={18} color="#00a959" />}</span>
+              <div>
+                <small>{item.title} · {item.time}</small>
+                <p>{item.text}</p>
+              </div>
+              {!item.read && <i />}
+            </div>
+          ))
+        ) : (
+          <p style={{ fontSize: 11, color: '#829087', margin: '6px 0 0' }}>Belum ada pengajuan baru dari warga.</p>
+        )}
+      </section>
+    </>
+  );
 }
 
 function ManageLetters({applications,selected,setSelected,updateStatus,updateNote}){
@@ -114,7 +411,20 @@ function Info({label,value}){return <div><span>{label}</span><strong>{value}</st
 
 function Placeholder({type}){const label=type==='berita'?'Kelola Berita':'Kelola UMKM';return <section className="admin-mobile-card admin-placeholder"><Newspaper size={28}/><h2>{label}</h2><p>Modul admin ini siap dikembangkan dari dashboard yang sama.</p></section>}
 
-function AdminAccount({logout}){return <section className="admin-mobile-card admin-account"><div className="admin-account-avatar">AD</div><h2>Admin Desa</h2><p>admin@mlorah.desa</p><button onClick={logout}>Logout</button></section>}
+function AdminAccount({logout}){
+  const { currentUser } = useAppState();
+  const name = currentUser?.name || 'Admin Desa';
+  const email = currentUser?.email || 'admin@mlorah.desa';
+  const role = currentUser?.role || localStorage.getItem('desa-admin-role') || 'admin';
+
+  return <section className="admin-mobile-card admin-account">
+    <div className="admin-account-avatar">{name.slice(0,2).toUpperCase()}</div>
+    <h2>{name}</h2>
+    <span className={`role-badge role-${role}`}>{role}</span>
+    <p style={{marginTop: 6}}>{email}</p>
+    <button onClick={logout}>Logout Admin</button>
+  </section>
+}
 
 function AdminProductManager(){
   const{allProducts,updateProductStatus}=useAppState();
