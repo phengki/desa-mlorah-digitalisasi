@@ -10,8 +10,8 @@ export default function AdminUserManager() {
   const [newAdmin, setNewAdmin] = useState({ name: '', email: '', role: 'admin' });
   const [msg, setMsg] = useState('');
 
-  // Current logged in admin role verification
-  const effectiveRole = currentUser ? currentUser.role : localStorage.getItem('desa-admin-role');
+  // Role diambil murni dari Supabase session \u2014 TIDAK menggunakan localStorage
+  const effectiveRole = currentUser?.role;
   const isSuperAdmin = effectiveRole === 'superadmin';
 
   // User Stats Calculation
@@ -42,24 +42,32 @@ export default function AdminUserManager() {
     return matchRole && matchQuery;
   });
 
-  const handleRoleChange = (userId, newRole) => {
+  const handleRoleChange = async (userId, newRole) => {
     if (!isSuperAdmin) {
       alert('Hanya Superadmin yang memiliki wewenang mengubah role pengguna.');
       return;
     }
-    updateUserRole(userId, newRole);
-    setMsg('Role pengguna berhasil diperbarui!');
-    setTimeout(() => setMsg(''), 3000);
+    try {
+      await updateUserRole(userId, newRole);
+      setMsg('Role pengguna berhasil diperbarui!');
+      setTimeout(() => setMsg(''), 3000);
+    } catch (err) {
+      alert(err.message || 'Gagal mengubah role pengguna.');
+    }
   };
 
-  const handleCreateAdmin = (e) => {
+  const handleCreateAdmin = async (e) => {
     e.preventDefault();
     if (!newAdmin.name || !newAdmin.email) return;
-    addAdminUser(newAdmin);
-    setNewAdmin({ name: '', email: '', role: 'admin' });
-    setShowAddModal(false);
-    setMsg(`Berhasil menambahkan ${newAdmin.name} sebagai ${newAdmin.role}!`);
-    setTimeout(() => setMsg(''), 3000);
+    try {
+      await addAdminUser(newAdmin);
+      setNewAdmin({ name: '', email: '', role: 'admin' });
+      setShowAddModal(false);
+      setMsg(`Berhasil menambahkan ${newAdmin.name} sebagai ${newAdmin.role}!`);
+      setTimeout(() => setMsg(''), 3000);
+    } catch (err) {
+      alert(err.message || 'Gagal menambahkan admin.');
+    }
   };
 
   return (

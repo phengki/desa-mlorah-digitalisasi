@@ -3,47 +3,22 @@ import { useAppState } from './AppState';
 import { useNavigate } from 'react-router-dom';
 
 export default function GoogleLoginModal({ isOpen, onClose, onSuccess }) {
-  const { loginSimulatedGoogle } = useAppState();
-  const go = useNavigate();
-  const [selectedAcc, setSelectedAcc] = useState(null);
-  const [customEmail, setCustomEmail] = useState('');
-  const [customName, setCustomName] = useState('');
+  const { loginWithGoogle } = useAppState();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
   if (!isOpen) return null;
 
-  const sampleGoogleAccounts = [
-    { name: 'Budi Santoso', email: 'budi.santoso99@gmail.com', photo: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&q=80' },
-    { name: 'Siti Rahmawati', email: 'siti.rahma@gmail.com', photo: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=120&q=80' },
-    { name: 'Jatmiko Mlorah', email: 'jatmiko.mlorah@gmail.com', photo: 'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?auto=format&fit=crop&w=120&q=80' },
-  ];
-
-  const handleSelectAccount = (acc) => {
-    const user = loginSimulatedGoogle(acc.email, acc.name, acc.photo);
-    onClose();
-    if (!user.isProfileComplete) {
-      go('/lengkapi-profil');
-    } else if (user.role === 'admin' || user.role === 'superadmin') {
-      localStorage.setItem('desa-admin-session', 'true');
-      localStorage.setItem('desa-admin-role', user.role);
-      go('/admin');
-    } else if (onSuccess) {
-      onSuccess();
-    }
-  };
-
-  const handleCustomLogin = (e) => {
-    e.preventDefault();
-    if (!customEmail || !customName) return;
-    const user = loginSimulatedGoogle(customEmail, customName, '');
-    onClose();
-    if (!user.isProfileComplete) {
-      go('/lengkapi-profil');
-    } else if (user.role === 'admin' || user.role === 'superadmin') {
-      localStorage.setItem('desa-admin-session', 'true');
-      localStorage.setItem('desa-admin-role', user.role);
-      go('/admin');
-    } else if (onSuccess) {
-      onSuccess();
+  const handleGoogleLogin = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      // Memulai OAuth redirect ke Google — browser akan berpindah halaman
+      await loginWithGoogle();
+      // Tidak ada kode setelah ini karena browser akan redirect
+    } catch (err) {
+      setError(err.message || 'Gagal terhubung ke Google. Coba lagi.');
+      setLoading(false);
     }
   };
 
@@ -58,44 +33,29 @@ export default function GoogleLoginModal({ isOpen, onClose, onSuccess }) {
             <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
           </svg>
           <div>
-            <h3>Login dengan Google (Demo)</h3>
-            <p>Pilih akun Google untuk masuk ke Desa Mlorah Digitalisasi</p>
+            <h3>Masuk dengan Google</h3>
+            <p>Gunakan akun Google Anda untuk masuk ke Desa Mlorah Digitalisasi</p>
           </div>
         </div>
 
-        <div className="google-acc-list">
-          {sampleGoogleAccounts.map((acc) => (
-            <button key={acc.email} className="google-acc-item" onClick={() => handleSelectAccount(acc)}>
-              <img src={acc.photo} alt={acc.name} className="google-avatar" />
-              <div>
-                <strong>{acc.name}</strong>
-                <small>{acc.email}</small>
-              </div>
-            </button>
-          ))}
-        </div>
+        {error && (
+          <p style={{ color: '#e53e3e', fontSize: '13px', textAlign: 'center', margin: '8px 0', padding: '8px 12px', background: '#fff5f5', borderRadius: '8px' }}>
+            {error}
+          </p>
+        )}
 
-        <div className="google-divider"><span>atau gunakan email lain</span></div>
+        <button
+          className="btn-google-simulated"
+          onClick={handleGoogleLogin}
+          disabled={loading}
+          style={{ width: '100%', marginTop: '8px' }}
+        >
+          {loading ? 'Menghubungkan ke Google...' : 'Masuk dengan Google'}
+        </button>
 
-        <form onSubmit={handleCustomLogin} className="google-custom-form">
-          <input
-            type="text"
-            placeholder="Nama Lengkap"
-            value={customName}
-            onChange={(e) => setCustomName(e.target.value)}
-            required
-          />
-          <input
-            type="email"
-            placeholder="nama@gmail.com"
-            value={customEmail}
-            onChange={(e) => setCustomEmail(e.target.value)}
-            required
-          />
-          <button type="submit" className="btn-google-simulated">
-            Masuk dengan Google Demo
-          </button>
-        </form>
+        <p style={{ fontSize: '11px', color: '#78867e', textAlign: 'center', marginTop: '12px', lineHeight: '1.5' }}>
+          Dengan masuk, Anda menyetujui penggunaan data profil Google Anda untuk Desa Mlorah Digitalisasi.
+        </p>
 
         <button className="google-close-btn" onClick={onClose}>Batal</button>
       </div>

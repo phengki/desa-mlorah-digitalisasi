@@ -1,13 +1,11 @@
-import React, { useState } from 'react';
-import { ChevronLeft, Edit3, LogIn, UserCheck } from 'lucide-react';
+import React from 'react';
+import { ChevronLeft, Edit3, UserCheck } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAppState } from './AppState';
-import GoogleLoginModal from './GoogleLoginModal';
 
 export default function ProfilePage() {
   const go = useNavigate();
-  const { profile, currentUser, logoutUser } = useAppState();
-  const [showGoogleModal, setShowGoogleModal] = useState(false);
+  const { profile, currentUser } = useAppState();
 
   const displayUser = currentUser || profile;
   const initials = (displayUser.name || 'Warga')
@@ -35,9 +33,6 @@ export default function ProfilePage() {
           <Link to="/profil/edit" className="profile-edit">
             <Edit3 size={15} /> Edit Profil
           </Link>
-          <button className="btn-google-login-trigger" onClick={() => setShowGoogleModal(true)}>
-            <LogIn size={15} /> Ganti / Login Google
-          </button>
         </div>
       </section>
 
@@ -54,18 +49,12 @@ export default function ProfilePage() {
       <h2 className="group-title">Data Terverifikasi</h2>
       <div className="data-card">
         <Row t="Nama Lengkap" v={displayUser.name} />
-        <Row t="Email Google" v={displayUser.email} />
+        <Row t="Email Akun" v={displayUser.email} />
         <Row t="Tanggal Lahir" v={displayUser.birthDate || '-'} />
         <Row t="Dusun" v={displayUser.dusun || 'Dusun Mlorah'} />
         <Row t="RT / RW" v={displayUser.rt ? `RT ${displayUser.rt} / RW ${displayUser.rw}` : '-'} />
         <Row t="Nomor WhatsApp" v={displayUser.whatsapp || '-'} />
       </div>
-
-      <GoogleLoginModal
-        isOpen={showGoogleModal}
-        onClose={() => setShowGoogleModal(false)}
-        onSuccess={() => setShowGoogleModal(false)}
-      />
     </main>
   );
 }

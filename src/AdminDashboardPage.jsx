@@ -1,9 +1,10 @@
 import React,{useEffect,useState,useMemo}from'react';
-import{Bell,FileText,Home,Newspaper,Package,UserRound,ChevronRight,Store,Users,Calendar,BarChart3,MapPin,UserCheck,Filter}from'lucide-react';
+import{Bell,FileText,Home,Newspaper,Package,UserRound,ChevronRight,Store,Users,Calendar,BarChart3,MapPin,UserCheck,Filter,ExternalLink,Loader2}from'lucide-react';
 import{NavLink,useLocation,useNavigate}from'react-router-dom';
 import{useAppState}from'./AppState';
 import AdminNewsManager from'./AdminNewsManager';
 import AdminUserManager from'./AdminUserManager';
+import { createAttachmentSignedUrl } from './lib/storage';
 
 const nav=[['/admin',Home,'Dashboard'],['/admin/surat',FileText,'Surat'],['/admin/berita',Newspaper,'Berita'],['/admin/umkm',Package,'UMKM'],['/admin/pengguna',Users,'Pengguna'],['/admin/akun',UserRound,'Akun']];
 
@@ -31,8 +32,10 @@ export default function AdminDashboardPage(){
   const[selectedId,setSelectedId]=useState(null);
   const[showNotif,setShowNotif]=useState(false);
 
-  const effectiveRole = currentUser ? currentUser.role : localStorage.getItem('desa-admin-role');
-  const hasAdminAccess = (effectiveRole === 'admin' || effectiveRole === 'superadmin') && localStorage.getItem('desa-admin-session') === 'true';
+  // Akses admin berdasarkan Supabase session murni — TIDAK menggunakan localStorage
+  // Ini mencegah manipulasi akses dengan mengubah nilai localStorage secara manual
+  const effectiveRole = currentUser?.role;
+  const hasAdminAccess = effectiveRole === 'admin' || effectiveRole === 'superadmin';
 
   const currentSelected = applications.find(a=>a.id===selectedId) || null;
 
@@ -51,8 +54,7 @@ export default function AdminDashboardPage(){
   const titles={dashboard:'Dashboard Admin',surat:'Kelola Surat',berita:'Kelola Berita',umkm:'Kelola UMKM',pengguna:'Kelola Pengguna',akun:'Akun Admin'};
 
   const handleLogout = () => {
-    localStorage.removeItem('desa-admin-session');
-    localStorage.removeItem('desa-admin-role');
+    // logoutUser sudah membersihkan state dan localStorage keys
     logoutUser();
     go('/admin/login', { replace: true });
   };
@@ -357,6 +359,7 @@ function ApplicationDetail({item,close,updateStatus,updateNote}){
   const [note, setNote] = useState(item.adminNote || '');
   const [att, setAtt] = useState(item.attachment || '');
   const [saved, setSaved] = useState(false);
+  const [openingAtt, setOpeningAtt] = useState(false);
 
   useEffect(() => {
     setSt(item.status);
@@ -376,24 +379,65 @@ function ApplicationDetail({item,close,updateStatus,updateNote}){
       changed = true;
     }
     if (!changed && (note.trim() || st)) {
-      // Force submit if status/note present to confirm
       updateStatus(item.id, st);
     }
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
   };
 
+  const handleOpenAttachment = async (path) => {
+    if (!path) return;
+    if (path.startsWith('http://') || path.startsWith('https://')) {
+      window.open(path, '_blank');
+      return;
+    }
+    try {
+      setOpeningAtt(true);
+      const signedUrl = await createAttachmentSignedUrl(path, 300);
+      window.open(signedUrl, '_blank');
+    } catch (err) {
+      console.error('[AdminDashboard] Error opening attachment:', err);
+      alert('Gagal membuka lampiran surat. Silakan coba lagi.');
+    } finally {
+      setOpeningAtt(false);
+    }
+  };
+
   return <section className="letter-detail">
     <div className="letter-detail-title"><div><small>DETAIL PENGAJUAN</small><h2>{item.id}</h2></div><button className="admin-back" onClick={close}>Tutup</button></div>
     <div className="letter-grid"><Info label="Jenis Surat" value={item.service}/><Info label="Pemohon" value={item.applicant}/><Info label="Tanggal" value={item.date}/><label><span>Status</span><select value={st} onChange={e=>setSt(e.target.value)}>{['Menunggu','Diproses','Disetujui','Ditolak'].map(s=><option key={s}>{s}</option>)}</select></label></div>
     
+    {item.attachment ? (
+      <div className="admin-attachment-box" style={{ margin: '12px 0', padding: '12px 16px', backgroundColor: '#f4f8f5', borderRadius: '10px', border: '1px solid #d1e2d7', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div>
+          <strong style={{ fontSize: '13px', color: '#1a231e', display: 'block' }}>Dokumen Lampiran Warga</strong>
+          <small style={{ fontSize: '11px', color: '#66786d' }}>
+            {item.attachment.startsWith('http') ? 'External Link' : item.attachment}
+          </small>
+        </div>
+        <button
+          type="button"
+          onClick={() => handleOpenAttachment(item.attachment)}
+          disabled={openingAtt}
+          style={{ padding: '6px 12px', fontSize: '12px', fontWeight: 600, color: '#00a959', backgroundColor: '#ffffff', border: '1px solid #00a959', borderRadius: '8px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+        >
+          {openingAtt ? <Loader2 className="animate-spin" size={14} /> : <ExternalLink size={14} />}
+          {openingAtt ? 'Membuka...' : 'Buka Lampiran'}
+        </button>
+      </div>
+    ) : (
+      <div className="admin-attachment-box" style={{ margin: '12px 0', padding: '10px 14px', backgroundColor: '#f8faf9', borderRadius: '10px', border: '1px border #e0e8e3' }}>
+        <small style={{ fontSize: '12px', color: '#7a8c81' }}>Tidak ada dokumen lampiran yang diunggah warga.</small>
+      </div>
+    )}
+
     <div className="admin-note-field-wrap">
       <label className="form-field">
         <span>Catatan untuk warga</span>
         <textarea value={note} onChange={e=>setNote(e.target.value)} placeholder="Contoh: Surat selesai dibuat, silakan datang ke kantor desa..."/>
       </label>
       <label className="form-field">
-        <span>Tautan / Lampiran Dokumen (Opsional)</span>
+        <span>Tautan / Lampiran Hasil Dokumen (Opsional)</span>
         <input type="url" value={att} onChange={e=>setAtt(e.target.value)} placeholder="https://..."/>
       </label>
 
@@ -412,24 +456,24 @@ function Info({label,value}){return <div><span>{label}</span><strong>{value}</st
 function Placeholder({type}){const label=type==='berita'?'Kelola Berita':'Kelola UMKM';return <section className="admin-mobile-card admin-placeholder"><Newspaper size={28}/><h2>{label}</h2><p>Modul admin ini siap dikembangkan dari dashboard yang sama.</p></section>}
 
 function AdminAccount({logout}){
-  const { currentUser } = useAppState();
-  const name = currentUser?.name || 'Admin Desa';
-  const email = currentUser?.email || 'admin@mlorah.desa';
-  const role = currentUser?.role || localStorage.getItem('desa-admin-role') || 'admin';
-
-  return <section className="admin-mobile-card admin-account">
-    <div className="admin-account-avatar">{name.slice(0,2).toUpperCase()}</div>
-    <h2>{name}</h2>
-    <span className={`role-badge role-${role}`}>{role}</span>
-    <p style={{marginTop: 6}}>{email}</p>
-    <button onClick={logout}>Logout Admin</button>
-  </section>
+  return <section className="admin-account-page">
+    <div className="admin-mobile-section-head">
+      <div><h2>Akun Admin</h2><p>Pengaturan dan keluar sesi admin</p></div>
+    </div>
+    <div className="admin-card">
+      <p style={{marginBottom:16,fontSize:14,color:'#4b5563'}}>Anda masuk sebagai perangkat/pengelola Desa Mlorah.</p>
+      <button onClick={logout} style={{padding:'10px 16px',borderRadius:8,border:'none',background:'#ef4444',color:'#fff',fontWeight:600,cursor:'pointer'}}>Logout Admin</button>
+    </div>
+  </section>;
 }
 
 function AdminProductManager(){
   const{allProducts,updateProductStatus}=useAppState();
   const[tab,setTab]=useState('Semua');
   const[selected,setSelected]=useState(null);
+  const[approvingId,setApprovingId]=useState(null);
+  const[rejectingId,setRejectingId]=useState(null);
+  const[actionError,setActionError]=useState('');
 
   const list=allProducts.filter(p=>{
     const st=p.status||'Disetujui';
@@ -448,9 +492,18 @@ function AdminProductManager(){
       ))}
     </div>
 
+    {actionError && (
+      <p style={{ padding: '8px 12px', background: '#fff5f5', color: '#dc2626', borderRadius: '8px', fontSize: '13px', marginBottom: '12px', textAlign: 'center' }}>
+        {actionError}
+      </p>
+    )}
+
     {list.length?<div className="admin-product-list">
       {list.map(p=>{
         const st=p.status||'Disetujui';
+        const isApproved = st === 'Disetujui';
+        const isApproving = approvingId === p.id;
+
         return <article key={p.id} className="admin-product-card">
           <img src={p.image} alt={p.name} className="admin-product-img"/>
           <div className="admin-product-info">
@@ -463,7 +516,25 @@ function AdminProductManager(){
             <p className="admin-product-seller">{p.seller} · {p.place}</p>
             
             <div className="admin-product-actions">
-              <button className="btn-approve" onClick={()=>updateProductStatus(p.id,'Disetujui')}>✓ Setujui</button>
+              <button
+                className="btn-approve"
+                disabled={isApproved || isApproving}
+                style={{ opacity: (isApproved || isApproving) ? 0.6 : 1, cursor: (isApproved || isApproving) ? 'not-allowed' : 'pointer' }}
+                onClick={async () => {
+                  setApprovingId(p.id);
+                  setActionError('');
+                  try {
+                    await updateProductStatus(p.id, 'Disetujui');
+                  } catch (err) {
+                    console.error('[AdminProductManager] Approve error:', err);
+                    setActionError('Gagal menyetujui produk. Silakan coba lagi.');
+                  } finally {
+                    setApprovingId(null);
+                  }
+                }}
+              >
+                {isApproving ? 'Menyetujui...' : isApproved ? '✓ Disetujui' : '✓ Setujui'}
+              </button>
               <button className="btn-reject" onClick={()=>setSelected(selected?.id===p.id?null:{...p,adminNote:p.adminNote||''})}>✕ Tolak / Catatan</button>
             </div>
           </div>
@@ -478,7 +549,25 @@ function AdminProductManager(){
                 }} placeholder="Contoh: Foto produk kurang jelas, mohon ganti dengan foto produk asli..."/>
               </label>
               <div className="note-action-btns">
-                <button className="btn-reject-confirm" onClick={()=>{updateProductStatus(p.id,'Ditolak',selected.adminNote||'Produk tidak memenuhi syarat.');setSelected(null);}}>Konfirmasi Tolak</button>
+                <button
+                  className="btn-reject-confirm"
+                  disabled={rejectingId === p.id}
+                  onClick={async () => {
+                    setRejectingId(p.id);
+                    setActionError('');
+                    try {
+                      await updateProductStatus(p.id, 'Ditolak', selected.adminNote || 'Produk tidak memenuhi syarat.');
+                      setSelected(null);
+                    } catch (err) {
+                      console.error('[AdminProductManager] Reject error:', err);
+                      setActionError('Gagal menolak produk. Silakan coba lagi.');
+                    } finally {
+                      setRejectingId(null);
+                    }
+                  }}
+                >
+                  {rejectingId === p.id ? 'Memproses...' : 'Konfirmasi Tolak'}
+                </button>
                 <button className="btn-close-note" onClick={()=>setSelected(null)}>Tutup</button>
               </div>
             </div>
