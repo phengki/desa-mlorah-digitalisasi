@@ -7,12 +7,12 @@ const AppState = createContext();
 
 // Legacy profile fallback — dipertahankan untuk kompatibilitas komponen yang belum dimigrasikan
 const initialProfile = {
-  name: 'Warga Desa',
+  name: '',
   nik: '',
   kk: '',
   email: '',
   address: '',
-  dusun: 'Mlorah',
+  dusun: '',
   whatsapp: '',
   photo: '',
 };

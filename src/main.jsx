@@ -140,9 +140,8 @@ function AuthGate({ children }) {
       // Belum login — redirect ke login yang sesuai
       if (isAdminRoute && !isAdminLoginPage) {
         go('/admin/login', { replace: true });
-      } else if (!isAdminRoute && !isWargaLoginPage && !isCompleteProfilePage) {
-        // Biarkan halaman publik (/, /pasar, /berita, dll) tetap bisa diakses tanpa login
-        // Hanya redirect jika ini route yang memerlukan auth ketat (tidak ada di app ini secara default)
+      } else if (!isAdminRoute && !isWargaLoginPage) {
+        go('/login', { replace: true });
       }
       return;
     }
@@ -205,6 +204,22 @@ function AuthGate({ children }) {
         </div>
       </div>
     );
+  }
+
+  if (!currentUser) {
+    const path = window.location.pathname;
+    const isAdminLoginPage = path === '/admin/login';
+    const isWargaLoginPage = path === '/login';
+    if (!isWargaLoginPage && !isAdminLoginPage) {
+      return (
+        <div className="app-shell" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100dvh' }}>
+          <div style={{ textAlign: 'center', color: '#78867e' }}>
+            <div style={{ width: 36, height: 36, border: '3px solid #e0ebe5', borderTopColor: '#00a959', borderRadius: '50%', animation: 'spin 0.8s linear infinite', margin: '0 auto 12px' }} />
+            <p style={{ fontSize: 13 }}>Mengarahkan ke halaman login...</p>
+          </div>
+        </div>
+      );
+    }
   }
 
   return children;
