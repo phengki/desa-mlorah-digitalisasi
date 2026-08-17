@@ -3,12 +3,12 @@ import { ChevronLeft, UploadCloud, Loader2, CheckCircle2 } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { services } from './services';
 import { useAppState } from './AppState';
-import { uploadAttachment, validateAttachmentFile } from './lib/storage';
+import { uploadAttachment, validateAttachmentFile, deleteStorageFile } from './lib/storage';
 
 export default function ServiceForm() {
   const { serviceId } = useParams();
   const go = useNavigate();
-  const { addApplication, currentUser } = useAppState();
+  const { addApplication, checkApplicationLimit, currentUser } = useAppState();
   const service = services.find(item => item.id === serviceId) || services[0];
   const [form, setForm] = useState({
     name: currentUser?.name || '',
@@ -53,17 +53,28 @@ export default function ServiceForm() {
 
     setUploading(true);
 
-    try {
-      const now = new Date();
-      const applicationId = `SRT-${now.getFullYear()}-${String(now.getTime()).slice(-6)}`;
-      let attachmentPath = '';
+    const now = new Date();
+    const applicationId = `SRT-${now.getFullYear()}-${String(now.getTime()).slice(-6)}`;
+    let attachmentPath = '';
 
+    try {
+      // STEP 1: Periksa limit surat via RPC SEBELUM upload file apapun
+      // checkApplicationLimit() memanggil Supabase RPC dengan auth.uid() internal
+      // Admin otomatis lolos (bypass di AppState)
+      const canSubmit = await checkApplicationLimit();
+      if (!canSubmit) {
+        throw new Error('Anda masih memiliki 3 pengajuan surat yang sedang diproses. Silakan tunggu penyelesaian terlebih dahulu.');
+      }
+
+      // STEP 2: Upload file lampiran (hanya setelah limit check lolos)
       if (selectedFile) {
         const uploadResult = await uploadAttachment(selectedFile, userId, applicationId);
         attachmentPath = uploadResult.path;
       }
 
-      const application = addApplication({
+      // STEP 3: Simpan pengajuan ke database
+      // addApplication juga melakukan RPC check internal sebagai defense-in-depth
+      const application = await addApplication({
         id: applicationId,
         serviceId: service.id,
         service: service.title,
@@ -74,6 +85,12 @@ export default function ServiceForm() {
 
       go('/layanan/track', { state: { applicationId: application.id } });
     } catch (err) {
+      // CLEANUP: Jika file sudah terupload tapi insert gagal — hapus agar tidak meninggalkan sampah
+      if (attachmentPath) {
+        deleteStorageFile('attachments', attachmentPath).catch(cleanupErr => {
+          console.error('[ServiceForm] Gagal membersihkan file upload:', cleanupErr);
+        });
+      }
       console.error('Error submitting application:', err);
       setError(err.message || 'Gagal mengirim pengajuan surat.');
     } finally {

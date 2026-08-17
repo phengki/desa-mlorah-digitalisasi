@@ -911,10 +911,46 @@ export function AppStateProvider({ children }) {
     }
   };
 
+  // ── LIMIT CHECK HELPERS (Supabase RPC — SECURITY DEFINER + auth.uid()) ───────
+  // Kedua fungsi ini memanggil RPC yang menggunakan auth.uid() internal.
+  // Client TIDAK bisa memanipulasi user_id. Admin selalu bypass limit.
+
+  const checkApplicationLimit = useCallback(async () => {
+    const isAdmin = currentUser?.role === 'admin' || currentUser?.role === 'superadmin';
+    if (isAdmin || !currentUser || currentUser.id === 'guest') return true;
+
+    const { data, error } = await supabase.rpc('check_application_limit');
+    if (error) throw new Error('Gagal memeriksa batas pengajuan surat. Coba lagi.');
+    return !!data;
+  }, [currentUser]);
+
+  const checkProductLimit = useCallback(async () => {
+    const isAdmin = currentUser?.role === 'admin' || currentUser?.role === 'superadmin';
+    if (isAdmin || !currentUser || currentUser.id === 'guest') return true;
+
+    const { data, error } = await supabase.rpc('check_product_limit');
+    if (error) throw new Error('Gagal memeriksa batas produk. Coba lagi.');
+    return !!data;
+  }, [currentUser]);
+
   // ── PRODUCT FUNCTIONS (Supabase public.products) ───────────────────────────
-  const addProduct = (product) => {
+  // addProduct — async: RPC limit check (SECURITY DEFINER) WAJIB lolos sebelum insert
+  // Admin bypass limit. Rollback optimistic update jika insert gagal.
+  const addProduct = async (product) => {
     if (!currentUser || currentUser.id === 'guest') {
       throw new Error('User harus login untuk menambahkan produk.');
+    }
+
+    // Guard: RPC limit check via Supabase (menggunakan auth.uid() internal)
+    const isAdmin = currentUser?.role === 'admin' || currentUser?.role === 'superadmin';
+    if (!isAdmin) {
+      const { data: canAdd, error: limitError } = await supabase.rpc('check_product_limit');
+      if (limitError) {
+        throw new Error('Gagal memeriksa batas produk. Coba lagi.');
+      }
+      if (!canAdd) {
+        throw new Error('Anda sudah memiliki 3 produk yang menunggu verifikasi admin.');
+      }
     }
 
     const amount = Number(String(product.price).replace(/[^0-9]/g, '')) || product.amount || 0;
@@ -940,6 +976,7 @@ export function AppStateProvider({ children }) {
       date: new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' }),
     };
 
+    // Optimistic UI update
     setOwned(items => [newProd, ...items]);
 
     addNotification(mkNotif(
@@ -968,19 +1005,23 @@ export function AppStateProvider({ children }) {
       date: new Date().toISOString(),
     };
 
-    supabase
+    const { data: insertedRow, error: insertError } = await supabase
       .from('products')
       .insert(dbPayload)
       .select()
-      .single()
-      .then(({ data: insertedRow, error }) => {
-        if (error) {
-          console.error('AppState: Error inserting product to Supabase:', error.message);
-        } else if (insertedRow) {
-          const mapped = mapDbToProduct(insertedRow);
-          setOwned(items => items.map(p => p.id === tempId ? mapped : p));
-        }
-      });
+      .single();
+
+    if (insertError) {
+      // Rollback optimistic update
+      setOwned(items => items.filter(p => p.id !== tempId));
+      console.error('AppState: Error inserting product to Supabase:', insertError.message);
+      throw new Error('Gagal menyimpan produk. Silakan coba lagi.');
+    }
+
+    if (insertedRow) {
+      const mapped = mapDbToProduct(insertedRow);
+      setOwned(items => items.map(p => p.id === tempId ? mapped : p));
+    }
 
     return newProd;
   };
@@ -1077,7 +1118,21 @@ export function AppStateProvider({ children }) {
   };
 
   // ── APPLICATION FUNCTIONS (Supabase public.applications) ──────────────────
-  const addApplication = (data) => {
+  // addApplication — async: RPC limit check (SECURITY DEFINER) WAJIB lolos sebelum insert
+  // Admin bypass limit. Rollback optimistic update jika insert gagal.
+  const addApplication = async (data) => {
+    // Guard: RPC limit check via Supabase (menggunakan auth.uid() internal)
+    const isAdmin = currentUser?.role === 'admin' || currentUser?.role === 'superadmin';
+    if (!isAdmin && currentUser && currentUser.id !== 'guest') {
+      const { data: canSubmit, error: limitError } = await supabase.rpc('check_application_limit');
+      if (limitError) {
+        throw new Error('Gagal memeriksa batas pengajuan surat. Coba lagi.');
+      }
+      if (!canSubmit) {
+        throw new Error('Anda masih memiliki 3 pengajuan surat yang sedang diproses. Silakan tunggu penyelesaian terlebih dahulu.');
+      }
+    }
+
     const now = new Date();
     const id = data?.id || `SRT-${now.getFullYear()}-${String(now.getTime()).slice(-6)}`;
     const application = {
@@ -1090,6 +1145,7 @@ export function AppStateProvider({ children }) {
       date: now.toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' }),
     };
 
+    // Optimistic UI update
     setApplications(items => [application, ...items]);
 
     addNotification(mkNotif(
@@ -1101,7 +1157,7 @@ export function AppStateProvider({ children }) {
     ));
 
     if (currentUser && currentUser.id !== 'guest') {
-      supabase
+      const { error: insertError } = await supabase
         .from('applications')
         .insert({
           id,
@@ -1114,12 +1170,14 @@ export function AppStateProvider({ children }) {
           attachment: data?.attachment || '',
           form_data: data.data || data,
           date: now.toISOString(),
-        })
-        .then(({ error }) => {
-          if (error) {
-            console.error('AppState: Error inserting application to Supabase:', error.message);
-          }
         });
+
+      if (insertError) {
+        // Rollback optimistic update
+        setApplications(items => items.filter(a => a.id !== id));
+        console.error('AppState: Error inserting application to Supabase:', insertError.message);
+        throw new Error('Gagal menyimpan pengajuan. Silakan coba lagi.');
+      }
     }
 
     return application;
@@ -1198,6 +1256,9 @@ export function AppStateProvider({ children }) {
     updateUserRole,
     addAdminUser,
     refetchUsers: fetchUsers,
+    // Limit check helpers (RPC — SECURITY DEFINER, auth.uid() internal)
+    checkApplicationLimit,
+    checkProductLimit,
     // Products (Supabase)
     products,
     allProducts: owned,
@@ -1240,6 +1301,7 @@ export function AppStateProvider({ children }) {
     refetchNews: fetchNews,
   }), [
     authLoading, currentUser, profile, dbUsers, usersLoading, fetchUsers,
+    checkApplicationLimit, checkProductLimit,
     products, owned, myOwned, productsLoading, fetchProducts,
     applications, myApplications, applicationsLoading, fetchApplications,
     notifications, myNotifications, notificationsLoading, fetchNotifications,

@@ -2,13 +2,13 @@ import React, { useState } from 'react';
 import { ChevronLeft, ImagePlus, Loader2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAppState } from './AppState';
-import { uploadProductImage, validateImageFile } from './lib/storage';
+import { uploadProductImage, validateImageFile, deleteMediaFromR2 } from './lib/storage';
 
 const empty = { name: '', category: '', price: '', description: '', place: '', whatsapp: '' };
 
 export default function AddProductPage() {
   const go = useNavigate();
-  const { addProduct, currentUser } = useAppState();
+  const { addProduct, checkProductLimit, currentUser } = useAppState();
   const [form, setForm] = useState(empty);
   const [selectedFile, setSelectedFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState('');
@@ -50,16 +50,29 @@ export default function AddProductPage() {
 
     setUploading(true);
 
-    try {
-      let imageUrl = 'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=900&q=85';
+    let imageUrl = 'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=900&q=85';
+    let uploadedImagePath = ''; // disimpan untuk cleanup jika insert gagal
 
+    try {
+      // STEP 1: Periksa limit produk via RPC SEBELUM upload gambar apapun
+      // checkProductLimit() memanggil Supabase RPC dengan auth.uid() internal
+      // Admin otomatis lolos (bypass di AppState)
+      const canAdd = await checkProductLimit();
+      if (!canAdd) {
+        throw new Error('Anda sudah memiliki 3 produk yang menunggu verifikasi admin.');
+      }
+
+      // STEP 2: Upload gambar produk (hanya setelah limit check lolos)
       if (selectedFile) {
         const productId = `prod-${Date.now()}`;
         const uploadResult = await uploadProductImage(selectedFile, currentUser.id, productId);
         imageUrl = uploadResult.publicUrl;
+        uploadedImagePath = uploadResult.path; // simpan path untuk cleanup
       }
 
-      addProduct({
+      // STEP 3: Simpan produk ke database
+      // addProduct juga melakukan RPC check internal sebagai defense-in-depth
+      await addProduct({
         name: form.name,
         category: form.category,
         price: `Rp${amount.toLocaleString('id-ID')}`,
@@ -79,6 +92,12 @@ export default function AddProductPage() {
       setSelectedFile(null);
       setPreviewUrl('');
     } catch (err) {
+      // CLEANUP: Jika gambar sudah terupload tapi insert gagal — hapus agar tidak meninggalkan sampah di R2
+      if (uploadedImagePath) {
+        deleteMediaFromR2(uploadedImagePath).catch(cleanupErr => {
+          console.error('[AddProductPage] Gagal membersihkan gambar upload:', cleanupErr);
+        });
+      }
       console.error('Error adding product:', err);
       setError(err.message || 'Gagal menyimpan produk. Silakan coba lagi.');
     } finally {
